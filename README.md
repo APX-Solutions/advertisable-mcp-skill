@@ -122,30 +122,18 @@ After setup, restart the OpenClaw gateway or start a fresh agent session so the 
 
 ## Tools Documented By The Skill
 
-The current tool reference covers every customer tool, grouped:
-
-- Account and brands: `ping`, `get_wallet_balance`, `list_brands`, `create_brand`, `start_brand_onboarding`, `get_brand_dna`
-- Products: `list_products`, `analyze_product`
-- UGC video ads: `create_video_ad`, `get_ad_status`, `create_video_ad_v2`, `get_ad_status_v2`, `create_multivideo_ads`, `create_ad_from_website`, `get_website_ad_status`, `regenerate_variation`, `recreate_video`
-- Other video ads: `create_freestyle_ad`, `get_freestyle_status`, `generate_freestyle_videos`, `create_animated_ad`, `create_broll_ad`, `create_motion_ad`, `edit_motion_film`, `create_duo_ad`, `approve_duo_gate`, `create_shorts_ad`, `get_shorts_status`, `revise_short`, `get_flow_status`
-- Avatars: `create_avatar`, `list_avatars`, `use_avatar`
-- Images: `create_static_ads`, `retry_static_ad`, `generate_carousel`, `get_carousel_status`, `regenerate_carousel_slide`, `generate_post_visual`, `get_post_visual_status`
-- Storyboard edits: `edit_frames`, `regenerate_frames`, `generate_segment_videos`, `list_client_comments`, `apply_client_comments`
-- Seeing, finishing and sharing: `show_ad`, `list_recent_ads`, `generate_full_video`, `get_full_video_status`, `finalize_video`, `get_reviewed_cut`, `create_video_share`
-
-See `references/mcp-tools.md` and `references/video-ad-workflows.md`.
+The reference covers the customer tools: account and brands, products, making ads, changing and finishing them, status and sharing, avatars and pictures, hooks and ad research, editing skills, Meta ads and Instagram. For the full list, see the Tool index in `references/mcp-tools.md`.
 
 ## Important Runtime Rules
 
 The skill contains mandatory workflow guidance for agents:
 
 - Read `SKILL.md` before using any Advertisable MCP tool, even if the tools are already visible.
-- Confirm with the user before paid generation or variation actions.
-- Check wallet balance before paid generation when possible.
+- `create_ad`, `change_ad`, `render_ad` and `edit_video` answer a paid call with `needs_confirm`, a price and a `quote_id`: tell the user the price, and only after their yes repeat the call with `confirm=true` and that `quote_id`.
+- Some calls charge at once with no price (listed in `SKILL.md`): say it spends credits, check the balance and get a yes first.
+- Never approve scenes or a preview for the user. Not every client stops at the scene list.
 - Present brands/products as short, digestible lists instead of raw JSON payloads.
-- Do not rely on chat memory for selected product IDs after `list_products`.
-- Store selected product context in a compact OS temp file.
-- After generation, keep that temp file in `/tmp` or `%TEMP%` and update it with the returned `job_id` for follow-up status, variation, or recreate flows.
+- Do not rely on chat memory for selected product IDs after `list_products`; store them in a compact OS temp file (`/tmp` or `%TEMP%`) and add the returned job IDs to it.
 - Do not store API keys in the temp file.
 
 ## Repository Layout
@@ -158,16 +146,18 @@ scripts/connect-local-ui.js      Local private browser key entry flow
 scripts/install-openclaw-mcp.js  OpenClaw MCP installer
 scripts/verify-openclaw-mcp.js   OpenClaw config verifier
 scripts/print-mcp-config.js      Client config snippet printer
-scripts/generate-tools-reference.js  Live MCP tools reference generator
+scripts/generate-tools-reference.js  Refreshes the tool reference from the live server
+scripts/check-tool-names.js      Checks the pages only name existing tools
 references/                      Client setup and tool workflow docs
 ```
 
 ## Refreshing Tool References
 
-When the hosted MCP server adds or changes tools, regenerate the tool reference from the live server:
+The hosted server publishes its tool list at `https://mcp.advertisable.ai/mcp-tools.md`. A GitHub workflow copies it into `references/mcp-tools.md` every hour and fails when an update leaves a hand-written page naming a tool that no longer exists. Maintainers only, to do the same by hand (Node 18+, no API key; customers just `git pull`):
 
 ```bash
-ADVERTISABLE_API_KEY=<token> node scripts/generate-tools-reference.js --out references/mcp-tools.md
+node scripts/generate-tools-reference.js
+node scripts/check-tool-names.js
 ```
 
-Then manually review the generated content and preserve the mandatory workflow guidance in the curated reference.
+Do not edit `references/mcp-tools.md` by hand.

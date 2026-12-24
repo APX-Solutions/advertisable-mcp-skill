@@ -1,0 +1,52 @@
+name: Update tool reference
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-tool-reference
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository == 'APX-Solutions/advertisable-mcp-skill'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Fetch the tool reference from the live server
+        run: |
+          code=0
+          node scripts/generate-tools-reference.js || code=$?
+          if [ "$code" -eq 2 ]; then
+            echo "::warning::The live tool page is not available; the reference was left as it is."
+            exit 0
+          fi
+          exit "$code"
+
+      - name: Commit the reference if it changed
+        id: commit
+        run: |
+          if git diff --quiet -- references/mcp-tools.md; then
+            echo "No change."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update the tool reference from the live server" -- references/mcp-tools.md
+          git pull --rebase
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      # After the commit, so a stale hand-written page never holds the reference back.
+      - name: Check the hand-written pages
+        if: steps.commit.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        run: node scripts/check-tool-names.js

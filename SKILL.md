@@ -1,9 +1,9 @@
 ---
 name: advertisable-mcp
-description: MUST READ BEFORE USING Advertisable MCP tools. Contains mandatory runtime protocols for video ad creation and management, including product selection memory, temp file handling, wallet/balance checks before paid generation, confirmation before compute, digestible brand/product outputs, and OAuth-first install handoff handling. Trigger on ANY Advertisable MCP usage: listing brands, listing products, checking wallet balance or credits, creating a video ad, checking ad job status, regenerating ad variations, installing/configuring/verifying/troubleshooting the Advertisable MCP server, API key, bearer token, or OAuth device flow across any MCP-capable agent client.
+description: MUST READ BEFORE USING Advertisable MCP tools. Mandatory runtime protocols for creating and managing ads, including product selection memory, temp file handling, the price step and wallet checks before paid work, scene and preview approval, digestible brand/product outputs, and OAuth-first install handoff. Trigger on ANY Advertisable MCP usage, such as listing or creating brands, listing products, wallet balance or credits, making video, picture or carousel ads, hooks, ad status, changing, rendering, regenerating variations of or sharing ads, Instagram posting, Meta ad results, editing skills, or installing/configuring/verifying/troubleshooting the Advertisable MCP server, API key, bearer token, or OAuth device flow in any MCP-capable agent client.
 homepage: https://advertisable.ai
-repository: https://github.com/advertisable/advertisable-mcp-skill
-issues: https://github.com/advertisable/advertisable-mcp-skill/issues
+repository: https://github.com/APX-Solutions/advertisable-mcp-skill
+issues: https://github.com/APX-Solutions/advertisable-mcp-skill/issues
 author:
   name: Advertisable
   url: https://advertisable.ai
@@ -31,19 +31,15 @@ metadata:
 # Advertisable MCP
 
 > **MANDATORY BEFORE TOOL USE**
-> Read this skill before using any Advertisable MCP tool, even if the tools are already visible in your tool list. This file contains required runtime protocols, not just installation instructions. In particular, the product selection memory protocol, wallet/balance checks, confirmation rules, digestible brand/product output rules, and cleanup rules are mandatory before creating or regenerating ads.
+> Read this skill before using any Advertisable MCP tool, even if the tools are already visible. The price step, product memory, approval and digestible-output rules below are required.
 
 Use this skill to install the Advertisable MCP connection into an agent's available tools, then guide the agent in using those tools well. The skill does not replace the MCP server; it teaches the agent how to mount it, reload the gateway, verify it, and read the bundled usage references.
 
 ## TL;DR
 
-Never call `create_video_ad` from remembered product IDs.
-
-Required flow after `list_products`:
-
-```text
-select product -> write temp selection file -> confirm with user -> read temp file -> create_video_ad -> write returned job_id to temp file
-```
+- Anything that spends credits needs the person's yes first (see The Price Step).
+- Never pass `create_ad` a product ID from memory; read it from the selection file.
+- Never approve scenes or a preview yourself.
 
 ## Core Model
 
@@ -61,23 +57,35 @@ The Advertisable MCP server is remote:
 
 The skill installs the connection. The MCP server provides the live tools. The reference docs teach the agent how to use the live tools safely and effectively.
 
+## The Price Step
+
+`create_ad`, `change_ad`, `render_ad` and `edit_video` ask before spending, except for the calls listed below:
+
+1. Call without `confirm`. A paid call answers `needs_confirm` with the price and a `quote_id`.
+2. Tell the person the price and what it makes. Wait for their yes.
+3. Call again with the same arguments, `confirm=true` and that `quote_id`.
+
+Never send `confirm=true` first, invent a `quote_id`, or reuse one after changing arguments.
+
+These charge on the first call and give no price: say it spends credits, check `get_wallet_balance`, get a yes, then call.
+
+- `create_ad`: `what=preview_video`; `what=freestyle` without `final_video`
+- `change_ad`: `what=script`, `preview` or `redo_hooks`; `what=hook` with `change`
+- `revise_preview_video`; `approve_preview_video` (use `render_ad` `what=video` instead)
+- `generate_hook_scripts`, `create_avatar`, `generate_image_direct`
+- `regenerate_variation` (only for ads whose id starts with `adbot-`; for any other ad make a new one with `create_ad`)
+- `create_brand` (website import; the person's first is free)
+- `analyze_product`; `add_product` or `update_product` when it reads new images, a page, or `reanalyze`
+- `foreplay_search_ads`, `foreplay_competitor_ads`
+- `get_brand_dna` and `meta_weekly_report` when they have to write a new one
+
 ## Mandatory Product Memory Protocol
 
-When using `list_products`, do not rely on conversation memory for the selected product ID.
+1. Right after the product is chosen from `list_products`, save a temp file with `brand_id`, `brand_name`, `product_id`, `product_name` and `expires_at`, and tell the person which product it is.
+2. Read the file before `create_ad` and take `product_id` from it, not from memory.
+3. Add the returned job ids to the same file. Do not delete it.
 
-After selecting a product from `list_products`, immediately:
-
-1. Save a compact temp selection file with `brand_id`, `brand_name`, `product_id`, `product_name`, and `expires_at`.
-2. Do this before asking follow-up creative questions about the ad. Prompt/settings may be `null` at first.
-3. Tell the user which product was selected in plain language.
-4. Update prompt/settings in the temp file later if the ad creative changes before generation.
-5. Before calling `create_video_ad`, read the temp selection file back.
-6. Use the `product_id` from the temp selection file, not from memory.
-7. After `create_video_ad`, `recreate_video`, or `regenerate_variation` returns a `job_id`, update the same temp file with that latest job id and job metadata.
-
-Do not call `create_video_ad` from memory after a `list_products` response. Plain rule: never create a video ad from remembered product IDs. If no temp selection file exists, call `list_products` again and repeat the selection protocol.
-
-Do not delete the temp file after successful generation. Leave it in the OS temp directory so follow-up requests can recover the selected product and latest job id without relying on chat memory. If the user changes brand/product, create or overwrite the temp file with the new selection instead of carrying old IDs forward.
+If the file is missing or expired, call `list_products` again. Details: `references/video-ad-workflows.md`.
 
 ## Install Workflow
 
@@ -173,27 +181,17 @@ Then restart the OpenClaw gateway or start a fresh session.
 
 ## Using Advertisable Tools
 
-Once the gateway has reloaded, the agent should see Advertisable MCP tools in its live tool list. Before using them, read `references/mcp-tools.md`.
+Once the gateway has reloaded, the tools appear in the live tool list. Before using them, read `references/mcp-tools.md` (its Tool index lists every tool by group). Before creating, changing or rendering ads, also read `references/video-ad-workflows.md`.
 
-Advertisable exposes tools for every ad type, from a creator video to statics, carousels, animated and motion films, plus storyboard edits, final videos and share links:
+- Make any ad with `create_ad` (`what=` picks the kind); check any job with `get_status`; look at it with `show_ad`.
+- Change an ad before its final video with `change_ad`, make pictures, clips and the video with `render_ad`, change a finished video with `edit_video`.
+- Present brands and products as short lists, never raw payloads.
 
-- Account and brands: `ping`, `get_wallet_balance`, `list_brands`, `create_brand`, `start_brand_onboarding`, `get_brand_dna`
-- Products: `list_products`, `analyze_product`
-- UGC video ads: `create_video_ad`, `get_ad_status`, `create_video_ad_v2`, `get_ad_status_v2`, `create_multivideo_ads`, `create_ad_from_website`, `get_website_ad_status`, `regenerate_variation`, `recreate_video`
-- Other video ads: `create_freestyle_ad`, `get_freestyle_status`, `generate_freestyle_videos`, `create_animated_ad`, `create_broll_ad`, `create_motion_ad`, `edit_motion_film`, `create_duo_ad`, `approve_duo_gate`, `create_shorts_ad`, `get_shorts_status`, `revise_short`, `get_flow_status`
-- Avatars: `create_avatar`, `list_avatars`, `use_avatar`
-- Images: `create_static_ads`, `retry_static_ad`, `generate_carousel`, `get_carousel_status`, `regenerate_carousel_slide`, `generate_post_visual`, `get_post_visual_status`
-- Storyboard edits: `edit_frames`, `regenerate_frames`, `generate_segment_videos`, `list_client_comments`, `apply_client_comments`
-- Seeing, finishing and sharing: `show_ad`, `list_recent_ads`, `generate_full_video`, `get_full_video_status`, `finalize_video`, `get_reviewed_cut`, `create_video_share`
-
-Pick the ad type with the table in `references/video-ad-workflows.md`.
-
-Before creating, editing or rendering ads, also read `references/video-ad-workflows.md`. Confirm with the user before calling tools that spend compute or start generation. Present brand and product choices in compact, user-friendly lists rather than raw payloads. When a product is selected from a large `list_products` response, preserve the compact selection in a session-scoped temp file as described in `references/video-ad-workflows.md`, then update that file with returned job IDs after generation so follow-up commands can recover them.
-
-If the user asks to maintain or publish this skill, refresh the tool reference from the live server:
+Maintainers only (publishing this repo): refresh the tool reference and check the hand-written pages. The generator edits a tracked file, which blocks a customer's next `git pull`; customers just update with `git pull`.
 
 ```bash
-ADVERTISABLE_API_KEY=<token> node scripts/generate-tools-reference.js --out references/mcp-tools.md
+node scripts/generate-tools-reference.js
+node scripts/check-tool-names.js
 ```
 
 Use the live MCP schema as the source of truth if it differs from bundled references.
@@ -203,7 +201,8 @@ Use the live MCP schema as the source of truth if it differs from bundled refere
 - `scripts/install-openclaw-mcp.js`: Configures the OpenClaw MCP registry entry.
 - `scripts/connect-local-ui.js`: Starts a localhost browser page for private, non-technical OpenClaw setup.
 - `scripts/verify-openclaw-mcp.js`: Checks that OpenClaw has an `advertisable` MCP entry.
-- `scripts/generate-tools-reference.js`: Queries MCP `tools/list` and renders Markdown docs.
+- `scripts/generate-tools-reference.js`: Refreshes the tool reference from the live server.
+- `scripts/check-tool-names.js`: Checks that the pages only name existing tools.
 - `scripts/print-mcp-config.js`: Prints generic Advertisable MCP config snippets.
 - `references/auth.md`: Token handling, private setup, and agent-assisted setup.
 - `references/client-installation.md`: Client selection index for major MCP-capable agents.
@@ -225,6 +224,6 @@ Use the live MCP schema as the source of truth if it differs from bundled refere
 - `references/zed.md`: Zed MCP configuration.
 - `references/generic-mcp.md`: Generic `streamable-http` MCP config shape.
 - `references/mcp-tools.md`: How to use mounted Advertisable tools.
-- `references/video-ad-workflows.md`: End-to-end workflows for creating ads, checking jobs, and regenerating variations.
+- `references/video-ad-workflows.md`: Flows for making, checking, changing, rendering and sharing ads.
 - `references/error-handling.md`: Missing tools, auth failures, transport failures, and stale gateways.
 - `assets/server.json`: Registry-style metadata for the remote MCP server.

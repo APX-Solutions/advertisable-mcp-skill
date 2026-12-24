@@ -24,4 +24,4 @@ Authorization: Bearer <token>
 
 ## Tool Approval
 
-Cline may ask for approval before tool calls. The user should review tool parameters before approving paid operations such as `create_video_ad` or `regenerate_variation`.
+Cline may ask for approval before tool calls. The user should review tool parameters before approving paid operations such as `create_ad`, `change_ad`, `render_ad` or `edit_video`.

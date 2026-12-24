@@ -28,4 +28,4 @@ Kiro supports remote MCP entries with `url` and `headers` in an `mcpServers` JSO
 }
 ```
 
-Do not add paid tools to `autoApprove`. Keep `create_video_ad` and `regenerate_variation` user-confirmed.
+Do not add paid tools to `autoApprove`. Keep `create_ad`, `change_ad`, `render_ad` and `edit_video` user-confirmed.
